@@ -8,32 +8,61 @@ import SwiftUI
 
 // MARK: - Sprite sheet
 
-/// Goldie_v02.png is a 4 x 8 grid of 32 x 40 cells. Feet sit 8px above the cell bottom.
+/// sheet.png (Goldie_v02) is a 4 x 8 grid of 32 x 40 cells.
+/// actions.png is a 6-wide grid of 48 x 48 cells (bark, dig, eat, sleep, sniff).
+/// In both, her feet sit 8px above the bottom of the cell.
+typealias Cell = (sheet: Int, row: Int, col: Int)
+
 enum Anim: Equatable {
     case standFront, standBack, standRight, standLeft
     case sitFront, sitBack, sitRight, sitLeft
     case walkDown, walkUp, walkRight, walkLeft
+    case barkFront, barkRight, barkLeft
+    case digBack, digFront, digLeft, digRight
+    case eatBack, eatFront, eatRight, eatLeft
+    case curl, sleepRight, sleepLeft
+    case sniffAir, sniffRight, sniffLeft
 
-    var cells: [(row: Int, col: Int)] {
+    var cells: [Cell] {
+        func base(_ r: Int, _ cs: [Int]) -> [Cell] { cs.map { (sheet: 0, row: r, col: $0) } }
+        func act(_ r: Int, _ cs: [Int]) -> [Cell] { cs.map { (sheet: 1, row: r, col: $0) } }
         switch self {
-        case .standFront: return [(0, 0), (0, 1)]
-        case .standBack:  return [(0, 2), (0, 3)]
-        case .standRight: return [(1, 0), (1, 1)]
-        case .standLeft:  return [(1, 2), (1, 3)]
-        case .sitFront:   return [(2, 0), (2, 1)]
-        case .sitBack:    return [(2, 2), (2, 3)]
-        case .sitRight:   return [(3, 0), (3, 1)]
-        case .sitLeft:    return [(3, 2), (3, 3)]
-        case .walkDown:   return (0..<4).map { (row: 4, col: $0) }
-        case .walkUp:     return (0..<4).map { (row: 5, col: $0) }
-        case .walkRight:  return (0..<4).map { (row: 6, col: $0) }
-        case .walkLeft:   return (0..<4).map { (row: 7, col: $0) }
+        case .standFront: return base(0, [0, 1])
+        case .standBack:  return base(0, [2, 3])
+        case .standRight: return base(1, [0, 1])
+        case .standLeft:  return base(1, [2, 3])
+        case .sitFront:   return base(2, [0, 1])
+        case .sitBack:    return base(2, [2, 3])
+        case .sitRight:   return base(3, [0, 1])
+        case .sitLeft:    return base(3, [2, 3])
+        case .walkDown:   return base(4, [0, 1, 2, 3])
+        case .walkUp:     return base(5, [0, 1, 2, 3])
+        case .walkRight:  return base(6, [0, 1, 2, 3])
+        case .walkLeft:   return base(7, [0, 1, 2, 3])
+        case .barkFront:  return act(0, [0, 1])
+        case .barkRight:  return act(1, [0, 1])
+        case .barkLeft:   return act(2, [0, 1])
+        case .digBack:    return act(3, [0, 1, 2, 3, 4, 5])
+        case .digFront:   return act(4, [0, 1, 2, 3, 4, 5])
+        case .digLeft:    return act(5, [0, 1, 2, 3, 4, 5])
+        case .digRight:   return act(6, [0, 1, 2, 3, 4, 5])
+        case .eatBack:    return act(7, [0, 1, 2, 3])
+        case .eatFront:   return act(8, [0, 1, 2, 3])
+        case .eatRight:   return act(9, [0, 1, 2, 3, 4])
+        case .eatLeft:    return act(10, [0, 1, 2])
+        case .curl:       return act(11, [0])
+        case .sleepRight: return act(12, [0, 1, 2, 1])
+        case .sleepLeft:  return act(13, [0, 1, 2, 1])
+        case .sniffAir:   return act(14, [0, 1, 2, 3, 3, 2, 1, 0])
+        case .sniffRight: return act(15, [0, 1, 2, 3])
+        case .sniffLeft:  return act(16, [0, 1, 2, 3])
         }
     }
 }
 
 @MainActor final class Sprites {
     var cells: [[CGImage]] = []
+    var actionCells: [[CGImage]] = []
     var portrait: [NSImage] = []
     var framed: [NSImage] = []
     var realistic: [NSImage] = []
@@ -55,6 +84,15 @@ enum Anim: Equatable {
             }
             cells.append(row)
         }
+        if let acts = Sprites.cg(res.appendingPathComponent("actions.png")) {
+            for r in 0..<(acts.height / 48) {
+                var row: [CGImage] = []
+                for c in 0..<(acts.width / 48) {
+                    if let im = acts.cropping(to: CGRect(x: c * 48, y: r * 48, width: 48, height: 48)) { row.append(im) }
+                }
+                actionCells.append(row)
+            }
+        }
         func load(_ names: [String]) -> [NSImage] {
             names.compactMap { NSImage(contentsOf: res.appendingPathComponent($0)) }
         }
@@ -72,8 +110,11 @@ enum Anim: Equatable {
     func image(_ a: Anim, _ i: Int) -> CGImage? {
         let list = a.cells
         let c = list[((i % list.count) + list.count) % list.count]
-        guard c.row < cells.count, c.col < cells[c.row].count else { return nil }
-        return cells[c.row][c.col]
+        let grid = c.sheet == 0 ? cells : actionCells
+        guard c.row < grid.count, c.col < grid[c.row].count else {
+            return cells.first?.first   // actions.png missing: fall back to standing
+        }
+        return grid[c.row][c.col]
     }
 }
 
@@ -212,7 +253,7 @@ struct Surface {
     var maxX: CGFloat
 }
 
-enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
+enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, bark, dig, eat, sniff, sniffAir }
 
 // MARK: - Goldie
 
@@ -240,7 +281,13 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
     var faceFront = false
 
     // mind
-    var mode: Mode = .idle
+    var mode: Mode = .idle { didSet { if mode != oldValue { onDone = nil } } }
+    var onDone: (() -> Void)?        // runs when a timed activity (dig, eat, …) finishes
+    var napping = false              // a nap she chose (wakes on her own) vs. sleeping because you left
+    var sleepStart: Double = 0
+    var digStyle = 0                 // 0/1 side, 2 front, 3 back
+    var eatStyle = 0
+    var lastHungryNag: Double = 0
     var modeUntil: Double = 0
     var walkTarget: CGFloat = 0
     var pendingJump: CGWindowID?
@@ -313,6 +360,7 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         let t = Timer(timeInterval: 1.0 / 60.0, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        lastHungryNag = now - 540      // first "I'm hungry" (if she is) about a minute in
         doLater(1.0) { [weak self] in
             guard let self else { return }
             self.say("woof! hi!", dur: 3)
@@ -457,7 +505,7 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         standingOn = nil
         vy = 0
         airPeakY = y
-        if mode == .walk || mode == .chase { vx = (facingRight ? 1 : -1) * walkSpeed } else { vx = 0 }
+        if mode == .walk || mode == .chase || mode == .sniff { vx = (facingRight ? 1 : -1) * walkSpeed } else { vx = 0 }
     }
 
     func airStep() {
@@ -489,7 +537,7 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         } else if let j = jumpedTo, j == s.id, mode != .walk {
             if Double.random(in: 0..<1) < 0.35 { say(["made it!", "nice view up here", "hup!"].randomElement()!, dur: 1.8) }
             setMode(.idle, Double.random(in: 1...2.5))
-        } else if mode == .walk || mode == .chase || mode == .happy || mode == .sit {
+        } else if [.walk, .chase, .sniff, .happy, .sit].contains(mode) {
             // keep doing what she was doing
         } else {
             setMode(.idle, Double.random(in: 0.5...1.5))
@@ -511,18 +559,37 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         if mode == .chase && m != .chase { lastChaseEnd = now }
         mode = m
         modeUntil = now + dur
+        onDone = nil
     }
 
-    var walkSpeed: CGFloat { (mode == .chase ? 3.6 : 1.4) * scale / 3 }
+    /// A timed activity; `then` runs when it finishes (unless something interrupts her first).
+    func activity(_ m: Mode, _ dur: Double, then: (() -> Void)? = nil) {
+        if mode == .chase && m != .chase { lastChaseEnd = now }
+        mode = m
+        modeUntil = now + dur
+        onDone = then
+    }
+
+    var walkSpeed: CGFloat {
+        switch mode {
+        case .chase: return 3.6 * scale / 3
+        case .sniff: return 0.6 * scale / 3
+        default: return 1.4 * scale / 3
+        }
+    }
 
     func brain(_ t: Double) {
         switch mode {
         case .held:
             return
-        case .walk, .chase:
+        case .walk, .chase, .sniff:
             stepWalk(t)
         case .sleep:
-            if idleSeconds() < 1.0 { wake() }
+            if napping {
+                if t >= modeUntil { wakeFromNap() }
+            } else if idleSeconds() < 1.0 {
+                wake()
+            }
         case .petted:
             if t - lastOverAt < 0.2, var b = bubbleView.bubble { b.until = t + 1; bubbleView.bubble = b }
             if t - lastOverAt > 1.2 {
@@ -531,6 +598,11 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
             }
         default:
             guard t >= modeUntil else { return }
+            if let f = onDone {
+                onDone = nil
+                f()
+                if modeUntil > t { return }
+            }
             if stay {
                 faceFront = true
                 setMode(.sit, .infinity)
@@ -576,6 +648,12 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
     }
 
     func arrived() {
+        if mode == .sniff {
+            let f = onDone
+            setMode(.idle, 1)
+            f?()
+            return
+        }
         if let id = pendingJump, let i = windows.firstIndex(where: { $0.id == id }), isPlatform(i, x) {
             let h = windows[i].frame.maxY - y
             if h > 10 {
@@ -604,20 +682,30 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
     func decide() {
         let r = Double.random(in: 0..<1)
         let cur = support(at: x, y: y)
-        if r < 0.36 {
+        if r < 0.28 {
             randomWalk(cur)
-        } else if r < 0.52 {
+        } else if r < 0.40 {
             faceFront = Bool.random()
             setMode(.idle, Double.random(in: 2...5))
-        } else if r < 0.70 {
+        } else if r < 0.53 {
             faceFront = Double.random(in: 0..<1) < 0.4
             setMode(.sit, Double.random(in: 4...10))
             if Double.random(in: 0..<1) < 0.12 { muse() }
-        } else if r < 0.78 {
+        } else if r < 0.58 {
             setMode(.lookBack, Double.random(in: 2...4))
             if Double.random(in: 0..<1) < 0.3 { say(["nice wallpaper", "what's back there?", "*stares at the void*"].randomElement()!, dur: 2.2) }
-        } else if r < 0.93 {
+        } else if r < 0.69 {
             if !goToRandomWindow() { randomWalk(cur) }
+        } else if r < 0.79 {
+            sniffAround(cur)
+        } else if r < 0.84 {
+            dig()
+        } else if r < 0.87 {
+            sniffAir(["*sniff sniff*", "what's that smell?", "something smells good…"].randomElement()!)
+        } else if r < 0.90 {
+            bark(nil, ["*barks at nothing*", "woof?", "…did you hear that?"].randomElement()!)
+        } else if r < 0.93, isNight || Double.random(in: 0..<1) < 0.4 {
+            nap(isNight ? "it's late… z z z" : "quick nap… z z z")
         } else if let c = cur, c.id != nil {
             walk(to: Bool.random() ? c.minX - 20 : c.maxX + 20)   // hop down
         } else {
@@ -662,6 +750,141 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         return false
     }
 
+    // MARK: activities
+
+    var isNight: Bool {
+        let h = Calendar.current.component(.hour, from: Date())
+        return h >= 23 || h < 6
+    }
+
+    var lastFed: Date {
+        get { UserDefaults.standard.object(forKey: "lastFed") as? Date ?? Date(timeIntervalSinceNow: -2 * 3600) }
+        set { UserDefaults.standard.set(newValue, forKey: "lastFed") }
+    }
+
+    /// Hungry 4 hours after her last meal.
+    var isHungry: Bool { Date().timeIntervalSince(lastFed) > 4 * 3600 }
+
+    /// Bark toward an x position (or at you, face-on). Quietly at night.
+    func bark(_ towardX: CGFloat? = nil, _ line: String? = nil, front: Bool = false, dur: Double = 1.4) {
+        guard grounded, mode != .held else { return }
+        if front {
+            faceFront = true
+        } else if let tx = towardX {
+            facingRight = tx > x
+            faceFront = abs(tx - x) < 30
+        } else {
+            faceFront = Bool.random()
+        }
+        let lines = isNight ? ["(whisper woof)", "*quiet boof*"] : ["woof!", "WOOF!", "bork bork!", "arf arf!", "ruff!"]
+        say(line ?? lines.randomElement()!, dur: 1.8)
+        activity(.bark, dur)
+    }
+
+    func dig(_ intro: String? = nil, then: (() -> Void)? = nil) {
+        guard grounded, mode != .held else { return }
+        digStyle = Int.random(in: 0..<4)
+        faceFront = false
+        let onWindow = standingOn != nil
+        let lines = onWindow ? ["digging for tabs…", "is there treasure in this window?"]
+                             : ["dig dig dig!", "something's buried here…", "digging for treasure!"]
+        say(intro ?? lines.randomElement()!, dur: 2)
+        activity(.dig, Double.random(in: 3.2...4.6), then: then ?? { [weak self] in self?.digResult() })
+    }
+
+    func digResult() {
+        let finds = ["found a bone! 🦴", "found… a pixel?", "a lost semicolon ;", "buried treasure!! (a sock)",
+                     "nothing. hmm.", "found an old cursor!", "a ball!! oh wait, a rock"]
+        say(finds.randomElement()!, dur: 2.4)
+        faceFront = true
+        setMode(.happy, 1.4)
+    }
+
+    func sniffAround(_ cur: Surface?) {
+        var lo: CGFloat, hi: CGFloat
+        if let c = cur, c.id != nil { lo = c.minX + 16; hi = c.maxX - 16 }
+        else { let f = screen(for: x).frame; lo = f.minX + 30; hi = f.maxX - 30 }
+        guard hi > lo else { setMode(.idle, 2); return }
+        let dist = CGFloat.random(in: 60...220) * (Bool.random() ? 1 : -1)
+        walkTarget = min(max(x + dist, lo), hi)
+        faceFront = false
+        if Double.random(in: 0..<1) < 0.6 {
+            say(["sniff sniff…", "smells like… cookies?", "*nose to the ground*", "I smell something!"].randomElement()!, dur: 2)
+        }
+        mode = .sniff
+        modeUntil = .infinity
+        onDone = { [weak self] in
+            guard let self else { return }
+            let r = Double.random(in: 0..<1)
+            if r < 0.35 { self.dig("found the spot!") }
+            else if r < 0.5 { self.bark(nil, "I knew it!") }
+            else { self.setMode(.idle, 1.5) }
+        }
+    }
+
+    func sniffAir(_ line: String? = nil, dur: Double = 2.4, then: (() -> Void)? = nil) {
+        guard grounded, mode != .held else { return }
+        if let line { say(line, dur: 2) }
+        activity(.sniffAir, dur, then: then)
+    }
+
+    func feed() {
+        if hidden { setHidden(false) }
+        guard grounded, mode != .held else {
+            doLater(0.8) { [weak self] in self?.feed() }
+            return
+        }
+        napping = false
+        let wasHungry = isHungry
+        let full = Date().timeIntervalSince(lastFed) < 20 * 60
+        lastFed = Date()
+        eatStyle = Int.random(in: 0..<4)
+        faceFront = false
+        pendingJump = nil
+        say(full ? "I'm full… but ok!" : (wasHungry ? "FOOD!! thank you!!" : "snack time!"), dur: 1.8)
+        activity(.eat, full ? 2.6 : 5.2) { [weak self] in
+            guard let self else { return }
+            self.say(["*licks bowl*", "thank you!! ♥", "best meal ever", "*happy burp*"].randomElement()!, dur: 2.2)
+            self.faceFront = true
+            self.setMode(.happy, 1.4)
+            self.hop()
+            if Double.random(in: 0..<1) < 0.3 {
+                self.doLater(3) { [weak self] in
+                    guard let self, [.idle, .happy, .sit].contains(self.mode) else { return }
+                    self.nap("food coma… z z z")
+                }
+            }
+        }
+        doLater(1.9) { [weak self] in
+            if self?.mode == .eat { self?.say(["nom nom nom", "*crunch crunch*", "mmm!"].randomElement()!, dur: 2) }
+        }
+    }
+
+    func nap(_ line: String = "z z z…", dur: Double = Double.random(in: 25...50)) {
+        guard grounded, ![.held, .chase, .eat].contains(mode) else { return }
+        pendingJump = nil
+        sleepStart = now
+        activity(.sleep, dur)
+        napping = true
+        say(line, dur: 0, sticky: true)
+    }
+
+    func wakeFromNap() {
+        napping = false
+        bubbleView.bubble = nil
+        setMode(.happy, 1.2)
+        say(["*streeetch*", "*yawn* good nap", "what did I miss?"].randomElement()!, dur: 2)
+    }
+
+    func toggleNap() {
+        if hidden { setHidden(false) }
+        if mode == .sleep {
+            if napping { wakeFromNap() } else { wake() }
+        } else {
+            nap("night night… z z z", dur: 120)
+        }
+    }
+
     func muse() {
         let hour = Calendar.current.component(.hour, from: Date())
         var lines = ["*wag wag*", "I love it here", "smells like pixels", "is it treat o'clock?", "*yawn*"]
@@ -679,12 +902,15 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
     }
 
     func goSleep() {
+        napping = false
+        sleepStart = now
         mode = .sleep
         modeUntil = .infinity
         say("z z z…", dur: 0, sticky: true)
     }
 
     func wake() {
+        napping = false
         bubbleView.bubble = nil
         setMode(.happy, 1.5)
         say(["you're back!", "*yaaawn*", "oh! hi!"].randomElement()!, dur: 2)
@@ -692,8 +918,17 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
     }
 
     func slowChecks(_ t: Double) {
-        if grounded, [.idle, .sit, .lookBack, .walk].contains(mode), pendingJump == nil, idleSeconds() > 120 {
+        if grounded, [.idle, .sit, .lookBack, .walk, .sniff].contains(mode), pendingJump == nil, idleSeconds() > 120 {
             goSleep()
+        }
+        if isHungry, t - lastHungryNag > 600, [.idle, .sit, .lookBack].contains(mode), canReact(t, gap: 10) {
+            lastHungryNag = t
+            let h = Calendar.current.component(.hour, from: Date())
+            var lines = ["I'm hungry…", "*tummy rumbles*", "is there food in the menu bar?", "snack? pleeease?"]
+            if (6..<10).contains(h) { lines.append("breakfast time?") }
+            if (12..<14).contains(h) { lines.append("lunch? share?") }
+            if (17..<20).contains(h) { lines.append("dinner time?") }
+            sniffAir(lines.randomElement()!)
         }
         let c = NSPasteboard.general.changeCount
         if c != pasteboardCount {
@@ -706,7 +941,7 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
     }
 
     func canReact(_ t: Double, gap: Double) -> Bool {
-        guard grounded, ![.held, .sleep, .petted].contains(mode), t - lastReactionAt > gap else { return false }
+        guard grounded, ![.held, .sleep, .petted, .eat].contains(mode), t - lastReactionAt > gap else { return false }
         lastReactionAt = t
         return true
     }
@@ -745,7 +980,10 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
 
         // petting = resting the cursor on her
         if over { overTime += dt; lastOverAt = t } else { overTime = 0 }
-        if over, overTime > 0.5, mode != .petted, mode != .sleep, !pressing {
+        if over, overTime > 0.5, mode == .sleep, !pressing, bubbleView.bubble?.text != "z z ♥" {
+            say("z z ♥", dur: 0, sticky: true)          // sleepy pets don't wake her
+        }
+        if over, overTime > 0.5, ![.petted, .sleep, .eat].contains(mode), !pressing {
             mode = .petted
             modeUntil = .infinity
             faceFront = true
@@ -754,7 +992,7 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         }
 
         // a fast cursor nearby is irresistible
-        if !stay, ![.chase, .petted, .sleep, .held].contains(mode), pendingJump == nil, !over,
+        if !stay, ![.chase, .petted, .sleep, .held, .eat].contains(mode), pendingJump == nil, !over,
            t - lastChaseEnd > 8, mouseSpeed > 18,
            abs(m.y - (y + 16 * scale)) < 220, abs(m.x - x) < 420 {
             mode = .chase
@@ -830,13 +1068,31 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         let t = now
         clickTimes.append(t)
         clickTimes.removeAll { t - $0 > 2 }
+        if mode == .sleep {
+            if napping {
+                napping = false
+                bubbleView.bubble = nil
+                setMode(.happy, 1.2)
+                say(["huh? oh, hi!", "*sleepy blink*", "five more minutes…"].randomElement()!, dur: 2)
+            } else {
+                wake()
+            }
+            return
+        }
+        if mode == .eat {
+            say(["*nom* hi! *nom*", "busy eating!", "mine!"].randomElement()!, dur: 1.6)
+            return
+        }
         if clickTimes.count >= 5 {
             clickTimes.removeAll()
-            say("ok ok I'm here!!", dur: 2.2)
-        } else {
-            say(["woof!", "bork!", "hi!!", "*wags*", "arf!", "play with me?", "*boop*"].randomElement()!, dur: 2.2)
+            bark(nil, "ok ok I'm here!!", front: true)
+            return
         }
-        if mode == .sleep { bubbleView.bubble = nil }
+        if Double.random(in: 0..<1) < 0.45 {
+            bark(nil, ["woof!", "bork!", "arf!", "ruff ruff!"].randomElement()!, front: true)
+            return
+        }
+        say(["hi!!", "*wags*", "play with me?", "*boop*"].randomElement()!, dur: 2.2)
         faceFront = true
         setMode(.happy, 1.3)
         hop()
@@ -864,6 +1120,10 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
             if !stay, t - lastJumpReactionAt > 25, Double.random(in: 0..<1) < 0.4, goToWindow(i) {
                 lastJumpReactionAt = t
                 say(line, dur: 2.2)
+                return
+            }
+            if Double.random(in: 0..<1) < 0.25 {
+                bark(w.frame.midX, line)
                 return
             }
         }
@@ -942,14 +1202,12 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
     @objc func volumeMounted(_ n: Notification) {
         let vol = n.userInfo?[NSWorkspace.localizedVolumeNameUserInfoKey] as? String
         guard canReact(now, gap: 3) else { return }
-        say(vol.map { "a new toy! (\($0))" } ?? "a new toy!", dur: 2.4)
-        setMode(.happy, 1.2)
-        hop()
+        bark(nil, vol.map { "a new toy! (\($0))" } ?? "a new toy!", front: true, dur: 1.8)
     }
 
     @objc func spaceChanged(_ n: Notification) {
         if Double.random(in: 0..<1) < 0.3, canReact(now, gap: 8) {
-            say(["where are we?", "new room!", "*follows you*"].randomElement()!, dur: 1.8)
+            sniffAir(["where are we? *sniff*", "new room! *sniff sniff*", "*follows you*"].randomElement()!)
         }
     }
 
@@ -971,18 +1229,32 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         } else if first.hasPrefix("Screen Recording") {
             line = "am I on camera?"
         } else {
-            line = "sniff sniff… \(short(first))?"
+            // sniff it out first, then announce it
+            let name = short(first)
+            sniffAir("sniff sniff… \(name)?", dur: 2.2) { [weak self] in
+                self?.bark(nil, ["a new file! woof!", "\(name)! I found it!", "new thing!! woof!"].randomElement()!, front: true)
+            }
+            return
         }
-        say(line, dur: 2.6)
-        setMode(.happy, 1.2)
-        hop()
+        if names.count > 3 {
+            bark(nil, line, front: true)
+        } else {
+            say(line, dur: 2.6)
+            faceFront = true
+            setMode(.happy, 1.2)
+            hop()
+        }
     }
 
     func desktopRemoved(_ names: [String]) {
-        guard let first = names.first, Double.random(in: 0..<1) < 0.5, canReact(now, gap: 3) else { return }
-        say(names.count > 3 ? "where did everything go?" : "where'd \(short(first)) go?", dur: 2.2)
-        faceFront = true
-        setMode(.idle, 2)
+        guard let first = names.first, Double.random(in: 0..<1) < 0.6, canReact(now, gap: 3) else { return }
+        let name = short(first)
+        dig(names.count > 3 ? "where did everything go? I'll dig!" : "where'd \(name) go? I'll find it!") { [weak self] in
+            guard let self else { return }
+            self.say(["…it's gone. sorry.", "not here either…", "maybe it's in the Trash?"].randomElement()!, dur: 2.4)
+            self.faceFront = true
+            self.setMode(.sit, 2.5)
+        }
     }
 
     func short(_ s: String) -> String { s.count > 18 ? String(s.prefix(16)) + "…" : s }
@@ -1053,6 +1325,7 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         if hidden { return "Off duty" }
         if stay && mode == .sit { return "Staying put" }
         if !grounded && mode != .held { return "Wheee!" }
+        if isHungry && [.idle, .sit, .lookBack].contains(mode) { return "Hungry… feed me?" }
         switch mode {
         case .idle: return "Hanging out"
         case .sit: return "Sitting nicely"
@@ -1061,8 +1334,13 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
         case .chase: return "Chasing your cursor!"
         case .petted: return "Getting pets ♥"
         case .happy: return "Wagging"
-        case .sleep: return "Napping… z z z"
+        case .sleep: return napping ? "Napping… z z z" : "Asleep… z z z"
         case .held: return "Being carried"
+        case .bark: return "Barking!"
+        case .dig: return "Digging for treasure"
+        case .eat: return "Eating ♥"
+        case .sniff: return "Sniffing around"
+        case .sniffAir: return "Sniffing the air"
         }
     }
 
@@ -1074,10 +1352,19 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
 
     // MARK: drawing
 
+    var panelWidth: CGFloat { max(48 * scale, 260) }
+
     func applyScale() {
-        let W = max(32 * scale, 260)
+        let W = panelWidth
         spriteView.frame = NSRect(x: round((W - 32 * scale) / 2), y: 0, width: 32 * scale, height: 40 * scale)
-        bubbleView.frame = NSRect(x: 0, y: 34 * scale, width: W, height: 120)
+        bubbleView.frame = NSRect(x: 0, y: 37 * scale, width: W, height: 120)
+    }
+
+    /// Cells come in two sizes (32x40 and 48x48); both keep her feet 8px up and centred.
+    func placeSprite(_ img: CGImage) {
+        let w = CGFloat(img.width) * scale, h = CGFloat(img.height) * scale
+        let f = NSRect(x: round((panelWidth - w) / 2), y: 0, width: w, height: h)
+        if spriteView.frame != f { spriteView.frame = f }
     }
 
     func updateAnim(_ t: Double) {
@@ -1107,19 +1394,43 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held }
             case .petted:
                 a = .sitFront; ft = 0.22
             case .sleep:
-                a = side ? .sitRight : .sitLeft; frozen = 0
+                if t - sleepStart < 1.4 { a = .curl; frozen = 0 }
+                else { a = side ? .sleepRight : .sleepLeft; ft = 0.9 }
             case .held:
                 a = .walkDown
+            case .bark:
+                a = faceFront ? .barkFront : (side ? .barkRight : .barkLeft); ft = 0.18
+            case .dig:
+                switch digStyle {
+                case 2: a = .digFront
+                case 3: a = .digBack
+                default: a = side ? .digRight : .digLeft
+                }
+                ft = 0.1
+            case .eat:
+                switch eatStyle {
+                case 2: a = .eatFront
+                case 3: a = .eatBack
+                default: a = side ? .eatRight : .eatLeft
+                }
+                ft = 0.28
+            case .sniff:
+                a = side ? .sniffRight : .sniffLeft; ft = 0.2
+            case .sniffAir:
+                a = .sniffAir; ft = 0.22
             }
         }
         if a != anim { anim = a; animStart = t }
         let idx = frozen ?? Int((t - animStart) / ft)
-        spriteView.image = sprites.image(a, idx)
+        if let img = sprites.image(a, idx) {
+            spriteView.image = img
+            placeSprite(img)
+        }
     }
 
     func layout() {
-        let W = max(32 * scale, 260)
-        let H = 34 * scale + 120
+        let W = panelWidth
+        let H = 37 * scale + 120
         let f = NSRect(x: round(x - W / 2), y: round(y - 8 * scale), width: W, height: H)
         if panel.frame != f { panel.setFrame(f, display: false) }
         let scr = screen(for: x).frame
@@ -1200,9 +1511,20 @@ struct SizeOption {
     var scale: Int { Int(pet?.scale ?? 3) }
     var bubbles: Bool { !(pet?.muted ?? false) }
     var watching: Bool { app?.watcher != nil }
+    var hungry: Bool { pet?.isHungry ?? false }
+    var sleeping: Bool { pet?.mode == .sleep }
+    var feedSubtitle: String {
+        if hungry { return "She's hungry!" }
+        guard let fed = pet?.lastFed else { return "" }
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        return "Fed " + f.localizedString(for: fed, relativeTo: Date())
+    }
 
     func setVisible(_ v: Bool) { pet?.setHidden(!v); refresh() }
     func call() { if !visible { pet?.setHidden(false) }; pet?.comeHere(); app?.closeMenu() }
+    func feed() { pet?.feed(); app?.closeMenu() }
+    func toggleNap() { pet?.toggleNap(); refresh() }
     func toggleStay() { if visible { pet?.toggleStay() }; refresh() }
     func setScale(_ s: Int) { pet?.setScale(CGFloat(s)); refresh() }
     func setBubbles(_ on: Bool) { app?.setBubbles(on); refresh() }
@@ -1380,6 +1702,11 @@ struct GoldieMenu: View {
             ActionRow(model: model, symbol: "pawprint.fill", title: "Call Goldie", subtitle: "She'll run to your cursor") { model.call() }
             ActionRow(model: model, symbol: "hand.raised.fill", title: model.stay ? "Staying" : "Stay",
                       subtitle: model.stay ? "Click to let her roam" : "Sit and don't wander", active: model.stay) { model.toggleStay() }
+            ActionRow(model: model, symbol: "fork.knife", title: "Feed Goldie",
+                      subtitle: model.feedSubtitle, active: model.hungry) { model.feed() }
+            ActionRow(model: model, symbol: "moon.zzz.fill", title: model.sleeping ? "Wake Up" : "Nap Time",
+                      subtitle: model.sleeping ? "Shh… she's sleeping" : "Tuck her in for a snooze",
+                      active: model.sleeping) { model.toggleNap() }
 
             MenuDivider()
             SectionLabel(text: "Size")

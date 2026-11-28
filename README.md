@@ -66,8 +66,44 @@ She wanders, naps, chases your cursor, rides your windows and has opinions about
       <sub>Switching apps, screenshots, new or deleted Desktop files, copying, plugging in drives, changing Spaces.</sub>
     </td>
     <td align="center">
+      <img src="docs/hero.gif" width="300" alt="Goldie walking, wagging and sitting"><br>
+      <b>Has a life of her own</b><br>
+      <sub>Mixes all of this up on her own, so she's never doing quite the same thing twice.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/bark.gif" width="300" alt="Goldie barking"><br>
+      <b>Barks</b><br>
+      <sub>At new apps, new files, plugged-in drives, you, or absolutely nothing. Whispers at night.</sub>
+    </td>
+    <td align="center">
+      <img src="docs/sniff.gif" width="300" alt="Goldie sniffing around"><br>
+      <b>Sniffs around</b><br>
+      <sub>Noses along the ground, sniffs the air, and sometimes finds the perfect spot to dig.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/dig.gif" width="300" alt="Goldie digging"><br>
+      <b>Digs for treasure</b><br>
+      <sub>Finds bones, socks and lost semicolons. Delete a Desktop file and she'll dig for it.</sub>
+    </td>
+    <td align="center">
+      <img src="docs/eat.gif" width="300" alt="Goldie eating"><br>
+      <b>Eats (when you feed her)</b><br>
+      <sub>Gets hungry a few hours after a meal and will drop hints. Feed her from the menu.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/nap.gif" width="300" alt="Goldie napping"><br>
+      <b>Naps</b><br>
+      <sub>Curls up for a snooze, especially late at night or after a big meal. Gentle pets won't wake her.</sub>
+    </td>
+    <td align="center">
       <img src="docs/sleep.gif" width="300" alt="Goldie sleeping then waking up"><br>
-      <b>Naps when you're away</b><br>
+      <b>Sleeps when you're away</b><br>
       <sub>Dozes off after 2 minutes idle and gets excited when you come back.</sub>
     </td>
   </tr>
@@ -93,6 +129,8 @@ She wanders, naps, chases your cursor, rides your windows and has opinions about
       <p><b>Switch</b>: show or hide Goldie (the line underneath tells you what she's up to)<br>
       <b>Call Goldie</b>: she runs to your cursor<br>
       <b>Stay</b>: she sits and stays put until released<br>
+      <b>Feed Goldie</b>: dinner time! Lights up gold when she's hungry<br>
+      <b>Nap Time / Wake Up</b>: tuck her in, or wake her up<br>
       <b>Size</b>: four paw sizes, S to XL<br>
       <b>Speech Bubbles</b>: turn her chatter on or off<br>
       <b>Notice Desktop Files</b>: turn the Desktop sniffing on or off<br>

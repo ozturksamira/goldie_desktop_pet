@@ -3,8 +3,9 @@
 </p>
 
 <h1 align="center">Goldie</h1>
-<p align="center"><b>A little golden retriever who lives on your Mac desktop.</b><br>
-She wanders, naps, chases your cursor, rides your windows and has opinions about your apps.</p>
+<h3> <p align="center"><b>A little golden retriever who lives on your Mac desktop. </b><br>
+<sub>She wanders, naps, chases your cursor, rides your windows and has opinions about your apps.<br>
+<sub>Mixes all of this up on her own, so she's never doing quite the same thing twice.</sub> </p>
 
 <hr>
 
@@ -66,11 +67,12 @@ She wanders, naps, chases your cursor, rides your windows and has opinions about
       <sub>Switching apps, screenshots, new or deleted Desktop files, copying, plugging in drives, changing Spaces.</sub>
     </td>
     <td align="center">
-      <img src="docs/hero.gif" width="300" alt="Goldie walking, wagging and sitting"><br>
-      <b>Has a life of her own</b><br>
-      <sub>Mixes all of this up on her own, so she's never doing quite the same thing twice.</sub>
+      <img src="docs/nap.gif" width="300" alt="Goldie napping"><br>
+      <b>Naps</b><br>
+      <sub>Curls up for a snooze, especially late at night or after a big meal. Gentle pets won't wake her.</sub>
+      <sub>Dozes off after 2 minutes idle and gets excited when you come back.</sub>
     </td>
-  </tr>
+  </tr>  
   <tr>
     <td align="center">
       <img src="docs/bark.gif" width="300" alt="Goldie barking"><br>
@@ -93,18 +95,6 @@ She wanders, naps, chases your cursor, rides your windows and has opinions about
       <img src="docs/eat.gif" width="300" alt="Goldie eating"><br>
       <b>Eats (when you feed her)</b><br>
       <sub>Gets hungry a few hours after a meal and will drop hints. Feed her from the menu.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/nap.gif" width="300" alt="Goldie napping"><br>
-      <b>Naps</b><br>
-      <sub>Curls up for a snooze, especially late at night or after a big meal. Gentle pets won't wake her.</sub>
-    </td>
-    <td align="center">
-      <img src="docs/sleep.gif" width="300" alt="Goldie sleeping then waking up"><br>
-      <b>Sleeps when you're away</b><br>
-      <sub>Dozes off after 2 minutes idle and gets excited when you come back.</sub>
     </td>
   </tr>
 </table>

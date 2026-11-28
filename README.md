@@ -44,7 +44,7 @@ She wanders, naps, chases your cursor, rides your windows and has opinions about
     <td align="center">
       <img src="docs/pet.gif" width="300" alt="Goldie being petted"><br>
       <b>Loves pets</b><br>
-      <sub>Rest your cursor on her for hearts and a happy tongue.</sub>
+      <sub>Rest your cursor on her and the hearts start flowing.</sub>
     </td>
   </tr>
   <tr>
@@ -85,15 +85,20 @@ She wanders, naps, chases your cursor, rides your windows and has opinions about
 
 <h2>Controls</h2>
 
-<p>Right-click Goldie or click her menu-bar icon:</p>
-
 <table>
-  <tr><td><b>Call Goldie</b></td><td>She runs to your cursor (or drops in on another screen).</td></tr>
-  <tr><td><b>Stay / Release</b></td><td>She sits and stays put until released.</td></tr>
-  <tr><td><b>Size</b></td><td>Small, Medium, Large or Huge.</td></tr>
-  <tr><td><b>Speech Bubbles</b></td><td>Turn her chatter on or off.</td></tr>
-  <tr><td><b>Notice New Desktop Files</b></td><td>Turn the Desktop sniffing on or off.</td></tr>
-  <tr><td><b>Quit Goldie</b></td><td>Bye for now!</td></tr>
+  <tr>
+    <td width="300"><img src="docs/menu.png" width="290" alt="Goldie's menu"></td>
+    <td>
+      <p>Click her face in the menu bar, or right-click Goldie herself.</p>
+      <p><b>Switch</b>: show or hide Goldie (the line underneath tells you what she's up to)<br>
+      <b>Call Goldie</b>: she runs to your cursor<br>
+      <b>Stay</b>: she sits and stays put until released<br>
+      <b>Size</b>: four paw sizes, S to XL<br>
+      <b>Speech Bubbles</b>: turn her chatter on or off<br>
+      <b>Notice Desktop Files</b>: turn the Desktop sniffing on or off<br>
+      <b>Quit Goldie</b>: bye for now!</p>
+    </td>
+  </tr>
 </table>
 
 <p><sub>macOS asks once whether Goldie can see your Desktop folder. She only uses that to notice new files.

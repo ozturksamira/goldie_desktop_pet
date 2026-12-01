@@ -302,7 +302,9 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
 
     // senses
     var windows: [Win] = []
-    var dock: CGRect?                // the Dock's area when it's showing (Cocoa coords)
+    var dock: CGRect?                // the Dock's area while it's showing (Cocoa coords), nil when hidden
+    var onDock = false               // she's standing on top of it
+    var dockLanding = false          // she's mid-jump onto it
     var lastMouse = NSPoint.zero
     var lastMouseMove: Double = 0
     var mouseSpeed: CGFloat = 0
@@ -407,17 +409,8 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
                 as? [[String: Any]] else { return }
         let me = ProcessInfo.processInfo.processIdentifier
         var out: [Win] = []
-        var newDock: CGRect?
+        let dockShowing = DockInfo.isShowing(info)
         for d in info {
-            // The Dock's own window, only counted while it's actually on screen at the bottom
-            if (d[kCGWindowOwnerName as String] as? String) == "Dock",
-               (d[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.dockWindow)),
-               let bd = d[kCGWindowBounds as String] as? NSDictionary,
-               let b = CGRect(dictionaryRepresentation: bd as CFDictionary),
-               b.width > b.height, b.height < 200 {
-                let r = CGRect(x: b.minX, y: mainH - b.maxY, width: b.width, height: b.height)
-                if r.maxY > screen(for: r.midX).frame.minY + 10 { newDock = r }
-            }
             guard (d[kCGWindowLayer as String] as? Int ?? 1) == 0 else { continue }
             let pid = pid_t(d[kCGWindowOwnerPID as String] as? Int ?? 0)
             if pid == me { continue }
@@ -431,7 +424,7 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
             out.append(Win(id: id, pid: pid, owner: owner, frame: cocoa, cg: cg))
         }
         windows = out
-                updateDock(newDock)
+        updateDock(showing: dockShowing)
 
         // Ride along on the window she's standing on.
         guard grounded, mode != .held, let id = standingOn else { return }
@@ -450,21 +443,48 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
         }
     }
 
-        /// Called whenever the window list is refreshed. When the Dock pops up, she hops onto it and sits.
-    func updateDock(_ rect: CGRect?) {
-        let appeared = rect != nil && dock == nil
-        dock = rect
-        guard appeared, let d = dock, grounded, standingOn == nil,
-              ![.held, .sleep, .eat].contains(mode) else { return }
-        if x >= d.minX, x <= d.maxX {
-            y = d.maxY                       // pop up onto it
-            faceFront = true
-            setMode(.sit, 4)
-            say(["ooh, the dock!", "comfy up here", "*hops on the dock*"].randomElement()!, dur: 2)
-        } else if !stay {
-            walk(to: min(max(x, d.minX + 30), d.maxX - 30))   // trot over to it
+    /// Called whenever the window list is refreshed. Tracks whether the Dock is showing and,
+    /// when it pops up, sends her over to it (the hop itself happens in groundedStep).
+    func updateDock(showing: Bool) {
+        if tickCount % 120 == 0 { DockInfo.reloadPrefs() }
+        guard showing else {
+            if dock != nil {
+                dock = nil
+                if onDock, grounded, Double.random(in: 0..<1) < 0.5 { say(["whoa!", "hey, where'd it go?"].randomElement()!, dur: 1.4) }
+            }
+            return
+        }
+        guard dock == nil else { return }
+        // The Dock just appeared: it's on the screen that reserves space for it (Dock always shown),
+        // otherwise on the screen where the pointer is (that's where an auto-hiding Dock pops up).
+        let host = NSScreen.screens.first(where: { $0.visibleFrame.minY - $0.frame.minY > 4 })
+                   ?? screen(containing: NSEvent.mouseLocation)
+        guard let d = DockInfo.frame(on: host) else { return }   // Dock on the side: ignore
+        dock = d
+        // Already right underneath it? groundedStep will hop her up. Otherwise maybe trot over.
+        let busy: [Mode] = [.held, .sleep, .eat, .dig, .petted, .chase]
+        if grounded, standingOn == nil, !stay, !busy.contains(mode), d.maxY - y > 4,
+           host.frame.contains(NSPoint(x: x, y: y + 1)), x < d.minX + 12 || x > d.maxX - 12,
+           Double.random(in: 0..<1) < 0.7 {
+            walk(to: min(max(x, d.minX + 40), d.maxX - 40))
+            if Double.random(in: 0..<1) < 0.5 { say(["ooh, the dock!", "wait for me!"].randomElement()!, dur: 1.6) }
         }
     }
+
+    /// Jump from the floor up onto the Dock.
+    func hopOntoDock(_ d: CGRect) {
+        let h = d.maxY - y
+        grounded = false
+        standingOn = nil
+        vy = sqrt(2 * gravity * (h + 18 * scale / 3))
+        vx = 0
+        airPeakY = y
+        pendingJump = nil
+        dockLanding = true
+        mode = .idle
+        modeUntil = .infinity
+    }
+
     func screen(for x: CGFloat) -> NSScreen {
         let screens = NSScreen.screens
         if let s = screens.first(where: { x >= $0.frame.minX && x < $0.frame.maxX }) { return s }
@@ -489,7 +509,9 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
     func surfaces(at x: CGFloat) -> [Surface] {
         let s = screen(for: x)
         var floorY = s.visibleFrame.minY
-        if let d = dock, x >= d.minX + 6, x <= d.maxX - 6 { floorY = max(floorY, d.maxY) }
+        if let d = dock, onDock || !grounded, s.frame.intersects(d), x >= d.minX + 6, x <= d.maxX - 6 {
+            floorY = max(floorY, d.maxY)
+        }
         var out = [Surface(top: floorY, id: nil, minX: s.frame.minX, maxX: s.frame.maxX)]
         for (i, w) in windows.enumerated() where isPlatform(i, x) {
             out.append(Surface(top: w.frame.maxY, id: w.id, minX: w.frame.minX, maxX: w.frame.maxX))
@@ -519,6 +541,12 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
     // MARK: physics
 
     func groundedStep(_ t: Double) {
+        // The Dock is up and she's on the floor right below it: hop on.
+        if let d = dock, !onDock, standingOn == nil, !stay, x >= d.minX + 10, x <= d.maxX - 10,
+           y < d.maxY - 1, d.maxY - y < 240, ![.held, .sleep, .eat, .dig, .petted].contains(mode) {
+            hopOntoDock(d)
+            return
+        }
         if let s = support(at: x, y: y) {
             y = s.top
             if s.id != standingOn { standingOn = s.id; standingOnMinX = s.minX }
@@ -554,6 +582,19 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
         standingOn = s.id
         standingOnMinX = s.minX
         let jumpedTo = pendingJump
+        if let d = dock, s.id == nil, abs(s.top - d.maxY) < 1.5 { onDock = true } else { onDock = false }
+        if dockLanding {
+            dockLanding = false
+            if onDock {
+                thrown = false
+                faceFront = true
+                setMode(.sit, Double.random(in: 4...8))
+                if Double.random(in: 0..<1) < 0.7 {
+                    say(["comfy up here", "*hops on the dock*", "I'll guard your apps", "nice view!"].randomElement()!, dur: 2)
+                }
+                return
+            }
+        }
         if mode != .walk && mode != .chase { pendingJump = nil }
 
         if thrown {
@@ -1241,6 +1282,8 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
     }
 
     @objc func screensChanged(_ n: Notification) {
+        dock = nil          // displays changed: re-measure the Dock next time it shows
+        onDock = false
         let p = NSPoint(x: x, y: y + 1)
         if !NSScreen.screens.contains(where: { NSMouseInRect(p, $0.frame.insetBy(dx: 0, dy: -40), false) }) {
             let s = NSScreen.main ?? NSScreen.screens[0]
@@ -1466,6 +1509,48 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
         bubbleView.screenMinX = scr.minX - f.minX
         bubbleView.screenMaxX = scr.maxX - f.minX
         if let b = bubbleView.bubble, b.images.count > 1 { bubbleView.needsDisplay = true }
+    }
+}
+
+// MARK: - Dock
+
+/// macOS doesn't publish the Dock's position. What we can see:
+/// - the Dock's own window (layer 20) covers the whole screen and is on screen only while the Dock is showing,
+///   so it's a reliable "is it visible right now?" signal (an auto-hiding Dock removes it when it slides away);
+/// - when the Dock is always shown, the screen's visibleFrame starts just above it;
+/// - otherwise its height is about the icon size + 15pt, and its width roughly one icon per item.
+@MainActor enum DockInfo {
+    static let domain = "com.apple.dock" as CFString
+
+    static func pref(_ key: String) -> Any? { CFPreferencesCopyAppValue(key as CFString, domain) }
+
+    static func reloadPrefs() { CFPreferencesAppSynchronize(domain) }
+
+    static func isShowing(_ info: [[String: Any]]) -> Bool {
+        let level = Int(CGWindowLevelForKey(.dockWindow))
+        return info.contains {
+            ($0[kCGWindowOwnerName as String] as? String) == "Dock" && ($0[kCGWindowLayer as String] as? Int) == level
+        }
+    }
+
+    /// The Dock's rectangle on screen `s` (Cocoa coordinates), or nil if it lives on the left/right edge.
+    static func frame(on s: NSScreen) -> CGRect? {
+        guard (pref("orientation") as? String ?? "bottom") == "bottom" else { return nil }
+        let tile = CGFloat((pref("tilesize") as? NSNumber)?.doubleValue ?? 48)
+        let reserved = s.visibleFrame.minY - s.frame.minY
+        let height = reserved > 4 ? reserved : tile + 15
+
+        let pinned = pref("persistent-apps") as? [[String: Any]] ?? []
+        let pinnedIDs = Set(pinned.compactMap { ($0["tile-data"] as? [String: Any])?["bundle-identifier"] as? String })
+        let others = (pref("persistent-others") as? [Any])?.count ?? 0
+        let unpinnedRunning = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && $0.bundleIdentifier != "com.apple.finder"
+                && !pinnedIDs.contains($0.bundleIdentifier ?? "")
+        }.count
+        let recents = (pref("show-recents") as? Bool ?? true) ? 2 : 0
+        let items = 1 + pinned.count + unpinnedRunning + recents + others + 1      // Finder … Trash
+        let width = min(CGFloat(items) * tile + 48, s.frame.width - 8)
+        return CGRect(x: s.frame.midX - width / 2, y: s.frame.minY, width: width, height: height)
     }
 }
 

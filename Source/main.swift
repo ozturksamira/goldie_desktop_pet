@@ -302,6 +302,7 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
 
     // senses
     var windows: [Win] = []
+    var dock: CGRect?                // the Dock's area when it's showing (Cocoa coords)
     var lastMouse = NSPoint.zero
     var lastMouseMove: Double = 0
     var mouseSpeed: CGFloat = 0
@@ -406,7 +407,17 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
                 as? [[String: Any]] else { return }
         let me = ProcessInfo.processInfo.processIdentifier
         var out: [Win] = []
+        var newDock: CGRect?
         for d in info {
+            // The Dock's own window, only counted while it's actually on screen at the bottom
+            if (d[kCGWindowOwnerName as String] as? String) == "Dock",
+               (d[kCGWindowLayer as String] as? Int) == Int(CGWindowLevelForKey(.dockWindow)),
+               let bd = d[kCGWindowBounds as String] as? NSDictionary,
+               let b = CGRect(dictionaryRepresentation: bd as CFDictionary),
+               b.width > b.height, b.height < 200 {
+                let r = CGRect(x: b.minX, y: mainH - b.maxY, width: b.width, height: b.height)
+                if r.maxY > screen(for: r.midX).frame.minY + 10 { newDock = r }
+            }
             guard (d[kCGWindowLayer as String] as? Int ?? 1) == 0 else { continue }
             let pid = pid_t(d[kCGWindowOwnerPID as String] as? Int ?? 0)
             if pid == me { continue }
@@ -420,6 +431,7 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
             out.append(Win(id: id, pid: pid, owner: owner, frame: cocoa, cg: cg))
         }
         windows = out
+                updateDock(newDock)
 
         // Ride along on the window she's standing on.
         guard grounded, mode != .held, let id = standingOn else { return }
@@ -438,6 +450,21 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
         }
     }
 
+        /// Called whenever the window list is refreshed. When the Dock pops up, she hops onto it and sits.
+    func updateDock(_ rect: CGRect?) {
+        let appeared = rect != nil && dock == nil
+        dock = rect
+        guard appeared, let d = dock, grounded, standingOn == nil,
+              ![.held, .sleep, .eat].contains(mode) else { return }
+        if x >= d.minX, x <= d.maxX {
+            y = d.maxY                       // pop up onto it
+            faceFront = true
+            setMode(.sit, 4)
+            say(["ooh, the dock!", "comfy up here", "*hops on the dock*"].randomElement()!, dur: 2)
+        } else if !stay {
+            walk(to: min(max(x, d.minX + 30), d.maxX - 30))   // trot over to it
+        }
+    }
     func screen(for x: CGFloat) -> NSScreen {
         let screens = NSScreen.screens
         if let s = screens.first(where: { x >= $0.frame.minX && x < $0.frame.maxX }) { return s }
@@ -461,7 +488,9 @@ enum Mode { case idle, sit, lookBack, walk, chase, petted, happy, sleep, held, b
 
     func surfaces(at x: CGFloat) -> [Surface] {
         let s = screen(for: x)
-        var out = [Surface(top: s.visibleFrame.minY, id: nil, minX: s.frame.minX, maxX: s.frame.maxX)]
+        var floorY = s.visibleFrame.minY
+        if let d = dock, x >= d.minX + 6, x <= d.maxX - 6 { floorY = max(floorY, d.maxY) }
+        var out = [Surface(top: floorY, id: nil, minX: s.frame.minX, maxX: s.frame.maxX)]
         for (i, w) in windows.enumerated() where isPlatform(i, x) {
             out.append(Surface(top: w.frame.maxY, id: w.id, minX: w.frame.minX, maxX: w.frame.maxX))
         }
